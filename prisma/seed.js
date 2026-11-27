@@ -8,6 +8,8 @@ async function main() {
       { nombre: 'Dra. Ana Restrepo', email: 'ana.restrepo@saludips.co', passwordHash: 'x', rol: 'MEDICO', especialidad: 'Medicina General' },
       { nombre: 'Jhonatan Gómez', email: 'jhonatan@saludips.co', passwordHash: 'x', rol: 'ADMINISTRATIVO' },
       { nombre: 'Alejandro Orjuela', email: 'alejandro@saludips.co', passwordHash: 'x', rol: 'ADMIN' },
+      // Semana 7: segundo médico (id 4) para probar el choque de horario del paciente con otro médico
+      { nombre: 'Dr. Carlos Vélez', email: 'carlos.velez@saludips.co', passwordHash: 'x', rol: 'MEDICO', especialidad: 'Pediatría' },
     ],
     skipDuplicates: true,
   });

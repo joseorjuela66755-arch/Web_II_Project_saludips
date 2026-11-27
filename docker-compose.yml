@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: saludips123
       POSTGRES_DB: saludips_db
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - saludips_data:/var/lib/postgresql/data
 

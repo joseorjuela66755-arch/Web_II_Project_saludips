@@ -1,4 +1,4 @@
-// prisma/schema.prisma — Semana 6
+// prisma/schema.prisma — Semana 6 (ajustado en Semana 7: índice para la regla "un paciente no puede tener dos citas a la misma hora")
 // Traducción directa de docs/diagrama-clases.png.
 // NOTA DE ADAPTACIÓN: el diagrama de clases real de SaludIPS NO tiene Sede, Servicio
 // ni HistoriaClinica como entidades separadas: "Médico" es un Usuario con rol=MEDICO
@@ -84,6 +84,7 @@ model Cita {
   factura  Factura?
 
   @@index([medicoId, fecha, hora])
+  @@index([pacienteId, fecha, hora])
   @@map("citas")
 }
 

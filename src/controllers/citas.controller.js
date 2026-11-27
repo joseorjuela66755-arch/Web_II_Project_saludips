@@ -1,16 +1,23 @@
-// src/controllers/citas.controller.js
+// src/controllers/citas.controller.js — traduce HTTP <-> servicio; sin reglas de negocio
 import * as servicio from '../services/citas.service.js';
 import { noEncontrado } from '../utils/errors.js';
 
+// GET /api/citas?medicoId=&pacienteId=&estado=&fecha=   (req.filtros ya viene validado y convertido por Zod)
 export async function listar(req, res, next) {
-  try {
-    const { medicoId, pacienteId, estado } = req.query;
-    res.json(await servicio.listar({
-      medicoId: medicoId ? Number(medicoId) : undefined,
-      pacienteId: pacienteId ? Number(pacienteId) : undefined,
-      estado: estado || undefined,
-    }));
-  } catch (error) { next(error); }
+  try { res.json(await servicio.listar(req.filtros)); }
+  catch (error) { next(error); }
+}
+
+// GET /api/citas/medico/:id?estado=&fecha=
+export async function listarPorMedico(req, res, next) {
+  try { res.json(await servicio.listarPorMedico(Number(req.params.id), req.filtros)); }
+  catch (error) { next(error); }
+}
+
+// GET /api/citas/paciente/:id?estado=&fecha=
+export async function listarPorPaciente(req, res, next) {
+  try { res.json(await servicio.listarPorPaciente(Number(req.params.id), req.filtros)); }
+  catch (error) { next(error); }
 }
 
 export async function obtener(req, res, next) {
@@ -21,8 +28,9 @@ export async function obtener(req, res, next) {
   } catch (error) { next(error); }
 }
 
+// POST /api/citas  → 201 con la cita creada
 export async function crear(req, res, next) {
-  try { res.status(201).json(await servicio.crear(req.body)); }
+  try { res.status(201).json(await servicio.agendar(req.body)); }
   catch (error) { next(error); }
 }
 
