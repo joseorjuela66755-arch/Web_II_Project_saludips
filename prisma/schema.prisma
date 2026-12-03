@@ -1,4 +1,4 @@
-// prisma/schema.prisma — Semana 6 (ajustado en Semana 7: índice para la regla "un paciente no puede tener dos citas a la misma hora")
+// prisma/schema.prisma — Semana 6 · Semana 7 (índice paciente/fecha/hora) · Hito 3 (rol PACIENTE, correo y cuenta del paciente)
 // Traducción directa de docs/diagrama-clases.png.
 // NOTA DE ADAPTACIÓN: el diagrama de clases real de SaludIPS NO tiene Sede, Servicio
 // ni HistoriaClinica como entidades separadas: "Médico" es un Usuario con rol=MEDICO
@@ -15,10 +15,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Hito 3: se agrega PACIENTE. ADMINISTRATIVO se conserva porque es el tercer rol del dominio del Hito 1
+// (Personal Administrativo, quien agenda y factura) y ya existe en la base de datos.
 enum Rol {
   ADMIN
   MEDICO
   ADMINISTRATIVO
+  PACIENTE
 }
 
 enum TipoCita {
@@ -42,12 +45,13 @@ model Usuario {
   id           Int      @id @default(autoincrement())
   nombre       String   @db.VarChar(120)
   email        String   @unique @db.VarChar(120)
-  passwordHash String
+  passwordHash String   // hash bcrypt de la contraseña (nunca el texto plano)
   rol          Rol
   especialidad String?  @db.VarChar(80)
   creadoEn     DateTime @default(now())
 
   citasAtendidas Cita[] @relation("MedicoCitas")
+  paciente       Paciente? // si el usuario tiene rol PACIENTE, su ficha de paciente
 
   @@map("usuarios")
 }
@@ -58,7 +62,11 @@ model Paciente {
   documento       String    @unique @db.VarChar(20)
   epsNombre       String?   @db.VarChar(80)
   fechaNacimiento DateTime?
+  email           String?   @db.VarChar(120) // destino de la confirmación de cita (Nodemailer)
   creadoEn        DateTime  @default(now())
+
+  usuarioId Int?     @unique // cuenta de acceso del paciente (opcional: puede existir sin cuenta)
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
 
   citas Cita[]
 

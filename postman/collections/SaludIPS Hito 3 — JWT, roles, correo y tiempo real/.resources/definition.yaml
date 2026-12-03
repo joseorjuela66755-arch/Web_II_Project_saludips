@@ -1,0 +1,12 @@
+$kind: collection
+description: Requiere la base sembrada (npm run seed). Cada petición usa su propio token; los logins guardan los tokens en variables de colección.
+variables:
+  baseUrl: http://localhost:3000
+  password: Saludips123*
+  emailPaciente: laura.gomez@example.com
+  tokenAdmin: ""
+  tokenAdministrativo: ""
+  tokenMedico: ""
+  tokenPaciente: ""
+  emailNuevo: ""
+  fecha: ""

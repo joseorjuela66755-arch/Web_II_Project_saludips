@@ -1,5 +1,6 @@
 // src/middlewares/errorHandler.js — manejador de errores centralizado (4 parámetros, siempre al final)
 // Semana 7: se agrega el caso de JSON mal formado, que antes terminaba en 500.
+// Hito 3: se agrega P2003 (borrar algo que otros registros referencian) como 409 en lugar de 500.
 import { ErrorHttp } from '../utils/errors.js';
 
 export function errorHandler(err, req, res, next) {
@@ -17,6 +18,9 @@ export function errorHandler(err, req, res, next) {
   // Errores conocidos de Prisma: violación de restricción única
   if (err.code === 'P2002') {
     return res.status(409).json({ error: `Valor duplicado en el campo: ${err.meta?.target}` });
+  }
+  if (err.code === 'P2003') {
+    return res.status(409).json({ error: 'No se puede completar la operación: hay registros relacionados' });
   }
   if (err.code === 'P2025') {
     return res.status(404).json({ error: 'Recurso no encontrado' });

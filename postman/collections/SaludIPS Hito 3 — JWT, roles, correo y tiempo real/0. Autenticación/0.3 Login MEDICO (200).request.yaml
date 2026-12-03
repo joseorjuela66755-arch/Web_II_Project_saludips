@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ana.restrepo@saludips.co",
+      "password": "{{password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 200', () => pm.response.to.have.status(200));
+      const j = pm.response.json();
+      pm.test('Devuelve token Bearer y no expone passwordHash', () => { pm.expect(j.token).to.be.a('string'); pm.expect(JSON.stringify(j)).to.not.include('passwordHash'); });
+      pm.collectionVariables.set('tokenMedico', j.token);
+    language: text/javascript
+order: 3000

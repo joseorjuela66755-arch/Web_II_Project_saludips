@@ -1,13 +1,19 @@
-// src/services/citas.service.js — Semana 6, ampliado en Semana 7
+// src/services/citas.service.js — Semana 6, ampliado en Semana 7 y en el Hito 3 (correo + Socket.IO al agendar)
 // Trazabilidad: docs/diagrama-secuencia.png (agendarCita valida disponibilidad del médico
 // antes de crear) y docs/proceso-bpmn.png (marcar NO_ASISTIO → reasignar cita prioritaria).
 // Este archivo no conoce req, res ni códigos HTTP: solo lanza errores de src/utils/errors.js.
 import prisma from '../config/database.js';
 import { noEncontrado, conflicto, datosInvalidos } from '../utils/errors.js';
+import { enviarConfirmacionCita } from './email.service.js';
+import { emitirNuevaCita } from '../sockets/index.js';
 
 // Datos mínimos de las relaciones: se piden dentro de la misma consulta (include/select) para evitar N+1
 const pacienteResumen = { select: { id: true, nombre: true, documento: true, epsNombre: true } };
 const medicoResumen = { select: { id: true, nombre: true, especialidad: true } };
+// Al agendar se pide además el correo del paciente (el de su ficha o, si no tiene, el de su cuenta) para la confirmación
+const pacienteParaAgendar = {
+  select: { ...pacienteResumen.select, email: true, usuario: { select: { email: true } } },
+};
 
 export async function listar({ medicoId, pacienteId, estado, fecha } = {}) {
   return prisma.cita.findMany({
@@ -17,7 +23,7 @@ export async function listar({ medicoId, pacienteId, estado, fecha } = {}) {
       estado: estado ?? undefined,
       fecha: fecha ?? undefined,
     },
-    include: { paciente: true, medico: true },
+    include: { paciente: true, medico: medicoResumen }, // Hito 3: medico: true devolvía passwordHash
     orderBy: [{ fecha: 'asc' }, { hora: 'asc' }],
   });
 }
@@ -25,7 +31,7 @@ export async function listar({ medicoId, pacienteId, estado, fecha } = {}) {
 export async function buscarPorId(id) {
   return prisma.cita.findUnique({
     where: { id },
-    include: { paciente: true, medico: true, examenes: true, factura: true },
+    include: { paciente: true, medico: medicoResumen, examenes: true, factura: true },
   });
 }
 
@@ -89,7 +95,7 @@ export async function listarPorPaciente(pacienteId, { estado, fecha } = {}) {
 // ya ve la cita recién creada y recibe 409. El bloqueo se hace SIEMPRE en el mismo orden
 // (primero médico, luego paciente) para que dos transacciones nunca se esperen entre sí (deadlock).
 export async function agendar({ pacienteId, medicoId, fecha, hora, tipo, prioridad }) {
-  return prisma.$transaction(
+  const creada = await prisma.$transaction(
     async (tx) => {
       // 1. Bloqueo del médico (y comprobación de que existe y es MEDICO)
       const medicos = await tx.$queryRaw`
@@ -117,11 +123,41 @@ export async function agendar({ pacienteId, medicoId, fecha, hora, tipo, priorid
       // 4. Crear la cita (queda confirmada solo si la transacción termina bien)
       return tx.cita.create({
         data: { pacienteId, medicoId, fecha, hora, tipo, prioridad: prioridad ?? false, estado: 'PROGRAMADA' },
-        include: { paciente: pacienteResumen, medico: medicoResumen },
+        include: { paciente: pacienteParaAgendar, medico: medicoResumen },
       });
     },
     { maxWait: 5000, timeout: 10000 },
   );
+
+  // Hito 3: la transacción ya terminó (la cita existe de verdad). Recién ahora se notifica, y un fallo del
+  // correo o del socket jamás deshace ni retrasa la cita.
+  const { email, usuario, ...pacientePublico } = creada.paciente;
+  const cita = { ...creada, paciente: { ...pacientePublico, email: email ?? usuario?.email ?? null } };
+  notificarNuevaCita(cita);
+  return cita;
+}
+
+// Dispara las dos notificaciones sin esperar ni propagar errores: evento 'nueva-cita' y correo de confirmación
+function notificarNuevaCita(cita) {
+  try {
+    emitirNuevaCita(cita);
+  } catch (error) {
+    console.error('No se pudo emitir "nueva-cita":', error.message);
+  }
+
+  enviarConfirmacionCita(cita.paciente.email, {
+    id: cita.id,
+    fecha: cita.fecha,
+    hora: cita.hora,
+    tipo: cita.tipo,
+    pacienteNombre: cita.paciente.nombre,
+    medicoNombre: cita.medico.nombre,
+    especialidad: cita.medico.especialidad,
+  })
+    .then((resultado) => {
+      if (!resultado.enviado) console.warn(`Correo de la cita ${cita.id} no enviado: ${resultado.motivo}`);
+    })
+    .catch((error) => console.error(`Falló el correo de la cita ${cita.id}:`, error.message));
 }
 
 // Reto del BPMN: al marcar NO_ASISTIO, si existe una cita prioritaria posterior del mismo

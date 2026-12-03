@@ -1,0 +1,25 @@
+$kind: http-request
+name: Agendar como PACIENTE (propia) → 201 (+correo + evento nueva-cita)
+url: "{{baseUrl}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenPaciente}}
+body:
+  type: json
+  content: |-
+    {
+      "pacienteId": 1,
+      "medicoId": 1,
+      "fecha": "{{fecha}}",
+      "hora": "09:00",
+      "tipo": "CONSULTA"
+    }
+scripts:
+  - type: beforeRequest
+    code: const d=new Date(Date.UTC(2030+Math.floor(Math.random()*20),Math.floor(Math.random()*12),1+Math.floor(Math.random()*28)));pm.collectionVariables.set('fecha',d.toISOString().slice(0,10));
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('status 201',()=>pm.response.to.have.status(201));
+    language: text/javascript
+order: 1000

@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "pacienteId": 1,
+      "medicoId": 4,
+      "fecha": "{{fecha}}",
+      "hora": "09:00",
+      "tipo": "CONSULTA"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Código 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 3000

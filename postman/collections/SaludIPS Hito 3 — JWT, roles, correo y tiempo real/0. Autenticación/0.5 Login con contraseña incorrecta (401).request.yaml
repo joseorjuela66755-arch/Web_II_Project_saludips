@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "alejandro@saludips.co",
+      "password": "incorrecta"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 401', () => pm.response.to.have.status(401));
+      pm.test('Mensaje genérico', () => pm.expect(pm.response.json().error).to.eql('Credenciales inválidas'));
+    language: text/javascript
+order: 5000

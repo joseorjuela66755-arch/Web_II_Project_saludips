@@ -1,0 +1,12 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://localhost:3000
+  fecha: 2030-05-14
+  emailNuevo: postman1@x.co
+  docNuevo: "5550001"
+  tokenAdmin: ""
+  tokenStaff: ""
+  tokenMedico: ""
+  tokenMedico4: ""
+  tokenPaciente: ""

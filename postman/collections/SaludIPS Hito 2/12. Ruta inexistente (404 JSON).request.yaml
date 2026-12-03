@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/no-existe"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 404', () => pm.response.to.have.status(404));
+      pm.test('Respuesta JSON', () => pm.response.to.be.json);
+      pm.test('Mensaje de ruta', () => pm.expect(pm.response.json().error).to.eql('Ruta no encontrada'));
+    language: text/javascript
+order: 12000

@@ -85,3 +85,15 @@ response `200`:
 |---|---|---|---|
 | POST | `/citas/:id/factura` | 201 | 400 (Zod), 404, 409 (cita no ATENDIDA o ya facturada) |
 | GET | `/citas/:id/factura` | 200 | 404 (sin factura) |
+
+## Autenticación y roles (Hito 3)
+
+Todas las rutas de `/api/pacientes` y `/api/citas` exigen `Authorization: Bearer <token>`. Sin token o con token inválido → `401`; con rol no permitido → `403`.
+
+| Método | Ruta | Acceso | Respuesta |
+|---|---|---|---|
+| POST | `/api/auth/register` | público (solo crea PACIENTE; otros roles requieren token ADMIN) | 201 `{ usuario }`; 400, 403, 409 |
+| POST | `/api/auth/login` | público | 200 `{ token, tipo, expiraEn, usuario }`; 401 `Credenciales inválidas` |
+| GET | `/api/auth/perfil` | autenticado | 200 usuario; 401 |
+
+Matriz de permisos por rol: ver `README.md`. Evento Socket.IO `nueva-cita`: conexión con `auth: { token }`; se emite a ADMIN, ADMINISTRATIVO, el médico y el paciente de la cita.

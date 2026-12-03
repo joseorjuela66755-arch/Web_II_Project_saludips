@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "pacienteId": 1,
+      "medicoId": 1,
+      "fecha": "{{fecha}}",
+      "hora": "09:00",
+      "tipo": "CONSULTA"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenAdministrativo}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Fecha futura aleatoria (YYYY-MM-DD) para poder repetir la corrida sin choques de horario
+      const d = new Date(Date.UTC(2028 + Math.floor(Math.random()*5), Math.floor(Math.random()*12), 1 + Math.floor(Math.random()*28)));
+      pm.collectionVariables.set('fecha', d.toISOString().slice(0,10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Código 201', () => pm.response.to.have.status(201));
+      pm.test('Respuesta sin email del paciente', () => pm.expect(pm.response.json().paciente).to.not.have.property('email'));
+    language: text/javascript
+order: 1000

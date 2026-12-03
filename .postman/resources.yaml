@@ -1,0 +1,15 @@
+# Use this workspace to collaborate
+workspace:
+  id: ec685595-9f47-4ff9-8b6d-b770ca30c2c8
+
+localResources:
+  collections:
+    - ../saludips-hito_2/docs/postman/SaludIPS — Hito 2 (Avance 1) — Citas
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/SaludIPS Hito 2: ac1aae71-a447-4488-a8d0-fe1fa85e118f
+    ../postman/collections/SaludIPS Hito 3 — JWT, roles, correo y tiempo real: cfff99dd-7cce-4c6e-870f-12ad0e333bf4
+    ../postman/collections/SaludIPS Hito 3 — JWT, roles, correo y Socket.IO: e970668e-a099-4d7e-b493-a1fa4da41806

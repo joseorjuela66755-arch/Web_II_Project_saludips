@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas/medico/4"
+method: GET
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenMedico}}
+scripts:
+  - type: afterResponse
+    code: pm.test('status 403',()=>pm.response.to.have.status(403));
+    language: text/javascript
+order: 6000

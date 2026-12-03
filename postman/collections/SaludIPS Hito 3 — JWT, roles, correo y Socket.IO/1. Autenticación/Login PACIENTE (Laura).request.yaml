@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "laura@saludips.co",
+      "password": "Paciente123*"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 y token',()=>pm.response.to.have.status(200));
+      pm.collectionVariables.set('tokenPaciente', pm.response.json().token);
+    language: text/javascript
+order: 5000

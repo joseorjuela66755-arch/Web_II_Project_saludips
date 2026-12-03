@@ -1,16 +1,21 @@
-// src/routes/pacientes.routes.js — Semana 5: reglas Zod → validate → validateId → controller
+// src/routes/pacientes.routes.js — Semana 5 · Hito 3: JWT + roles
+// Orden de la cadena: verificarToken → autorizarRoles → validateId/validate → controller
 import { Router } from 'express';
 import * as controlador from '../controllers/pacientes.controller.js';
 import { validate } from '../middlewares/validate.js';
 import { validateId } from '../middlewares/validateId.js';
+import { verificarToken } from '../middlewares/auth.middleware.js';
+import { autorizarRoles } from '../middlewares/role.middleware.js';
 import { pacienteSchema, pacienteActualizarSchema } from '../utils/validators/paciente.schema.js';
 
 const router = Router();
 
-router.get('/', controlador.listar);
-router.get('/:id', validateId, controlador.obtener);
-router.post('/', validate(pacienteSchema), controlador.crear);
-router.put('/:id', validateId, validate(pacienteActualizarSchema), controlador.actualizar);
-router.delete('/:id', validateId, controlador.eliminar);
+router.use(verificarToken); // todas las rutas de pacientes exigen estar autenticado
+
+router.get('/', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'MEDICO'), controlador.listar);
+router.get('/:id', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'MEDICO', 'PACIENTE'), validateId, controlador.obtener);
+router.post('/', autorizarRoles('ADMIN', 'ADMINISTRATIVO'), validate(pacienteSchema), controlador.crear);
+router.put('/:id', autorizarRoles('ADMIN', 'ADMINISTRATIVO'), validateId, validate(pacienteActualizarSchema), controlador.actualizar);
+router.delete('/:id', autorizarRoles('ADMIN'), validateId, controlador.eliminar); // solo ADMIN elimina
 
 export default router;

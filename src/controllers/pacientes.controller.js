@@ -1,6 +1,7 @@
-// src/controllers/pacientes.controller.js
+// src/controllers/pacientes.controller.js — Hito 3: un PACIENTE solo puede ver su propia ficha
 import * as servicio from '../services/pacientes.service.js';
-import { noEncontrado } from '../utils/errors.js';
+import { noEncontrado, prohibido } from '../utils/errors.js';
+import { puedeVerPaciente } from '../utils/permisos.js';
 
 export async function listar(req, res, next) {
   try { res.json(await servicio.listar()); }
@@ -9,7 +10,9 @@ export async function listar(req, res, next) {
 
 export async function obtener(req, res, next) {
   try {
-    const paciente = await servicio.buscarPorId(Number(req.params.id));
+    const id = Number(req.params.id);
+    if (!puedeVerPaciente(req.usuario, id)) throw prohibido('Solo puedes ver tu propia ficha de paciente');
+    const paciente = await servicio.buscarPorId(id);
     if (!paciente) throw noEncontrado('Paciente no encontrado');
     res.json(paciente);
   } catch (error) { next(error); }

@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas/medico/1?estado=XX"
+method: GET
+queryParams:
+  estado: XX
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 400', () => pm.response.to.have.status(400));
+      pm.test('Respuesta JSON', () => pm.response.to.be.json);
+    language: text/javascript
+order: 11000

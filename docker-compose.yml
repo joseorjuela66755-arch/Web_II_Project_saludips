@@ -1,4 +1,5 @@
-# docker-compose.yml — Semana 6: PostgreSQL 16 para SaludIPS
+# docker-compose.yml — Hito 3: API (puerto 3000) + PostgreSQL 16 (puerto 5432)
+# Uso:  docker compose up -d --build
 services:
   saludips-db:
     image: postgres:16
@@ -12,6 +13,30 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - saludips_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saludips -d saludips_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  saludips-api:
+    build: .
+    container_name: saludips-api
+    restart: unless-stopped
+    depends_on:
+      saludips-db:
+        condition: service_healthy
+    # Lee JWT_SECRET, SMTP_*, etc. desde tu .env (si no existe, solo valen las variables de abajo)
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dentro de la red de Docker la base se llama "saludips-db" y escucha en 5432 (sobrescribe la de .env, que apunta a localhost)
+      DATABASE_URL: postgresql://saludips:saludips123@saludips-db:5432/saludips_db?schema=public
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en tu archivo .env antes de levantar la API}
+    ports:
+      - "${API_PORT:-3000}:3000"
 
 volumes:
   saludips_data:

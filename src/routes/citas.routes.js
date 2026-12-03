@@ -1,6 +1,7 @@
-// src/routes/citas.routes.js — Semana 5, ampliado en Semana 7
+// src/routes/citas.routes.js — Semana 5, Semana 7 · Hito 3: JWT + roles
 // Examenes y Factura anidados un solo nivel bajo /citas/:id, igual que en el diagrama de clases
 // (Cita 1 → 0..1 Examen, Cita 1 → 0..1 Factura): son subrecursos de una cita, no recursos propios.
+// Orden de la cadena: verificarToken → autorizarRoles → validateId/validateQuery/validate → (cargarCitaAutorizada) → controller
 import { Router } from 'express';
 import * as citas from '../controllers/citas.controller.js';
 import * as examenes from '../controllers/examenes.controller.js';
@@ -8,6 +9,10 @@ import * as facturas from '../controllers/facturas.controller.js';
 import { validate } from '../middlewares/validate.js';
 import { validateQuery } from '../middlewares/validateQuery.js';
 import { validateId } from '../middlewares/validateId.js';
+import { verificarToken } from '../middlewares/auth.middleware.js';
+import { autorizarRoles } from '../middlewares/role.middleware.js';
+import { cargarCitaAutorizada } from '../middlewares/cita.middleware.js';
+import { TODOS_LOS_ROLES } from '../utils/permisos.js';
 import {
   citaSchema,
   citaEstadoSchema,
@@ -19,17 +24,24 @@ import { facturaSchema } from '../utils/validators/factura.schema.js';
 
 const router = Router();
 
-router.get('/', validateQuery(citaListadoSchema), citas.listar);
-router.get('/medico/:id', validateId, validateQuery(citaFiltroSchema), citas.listarPorMedico);
-router.get('/paciente/:id', validateId, validateQuery(citaFiltroSchema), citas.listarPorPaciente);
-router.get('/:id', validateId, citas.obtener);
-router.post('/', validate(citaSchema), citas.crear);
-router.patch('/:id/estado', validateId, validate(citaEstadoSchema), citas.cambiarEstado);
+router.use(verificarToken); // todas las rutas de citas exigen estar autenticado
 
-router.post('/:id/examenes', validateId, validate(examenSchema), examenes.registrar);
-router.get('/:id/examenes', validateId, examenes.listarPorCita);
+// Consultas (cada rol ve solo lo que le corresponde; el alcance fino lo aplica el controlador)
+router.get('/', autorizarRoles(...TODOS_LOS_ROLES), validateQuery(citaListadoSchema), citas.listar);
+router.get('/medico/:id', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'MEDICO'), validateId, validateQuery(citaFiltroSchema), citas.listarPorMedico);
+router.get('/paciente/:id', autorizarRoles(...TODOS_LOS_ROLES), validateId, validateQuery(citaFiltroSchema), citas.listarPorPaciente);
+router.get('/:id', autorizarRoles(...TODOS_LOS_ROLES), validateId, cargarCitaAutorizada, citas.obtener);
 
-router.post('/:id/factura', validateId, validate(facturaSchema), facturas.generar);
-router.get('/:id/factura', validateId, facturas.obtener);
+// Agendar: personal o el propio paciente. Cambiar estado: personal o el médico de esa cita.
+router.post('/', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'PACIENTE'), validate(citaSchema), citas.crear);
+router.patch('/:id/estado', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'MEDICO'), validateId, cargarCitaAutorizada, validate(citaEstadoSchema), citas.cambiarEstado);
+
+// Exámenes: los registra el médico de la cita (o ADMIN); los ven quienes pueden ver la cita
+router.post('/:id/examenes', autorizarRoles('ADMIN', 'MEDICO'), validateId, cargarCitaAutorizada, validate(examenSchema), examenes.registrar);
+router.get('/:id/examenes', autorizarRoles(...TODOS_LOS_ROLES), validateId, cargarCitaAutorizada, examenes.listarPorCita);
+
+// Factura: la genera el personal administrativo; la ven quienes pueden ver la cita
+router.post('/:id/factura', autorizarRoles('ADMIN', 'ADMINISTRATIVO'), validateId, validate(facturaSchema), facturas.generar);
+router.get('/:id/factura', autorizarRoles(...TODOS_LOS_ROLES), validateId, cargarCitaAutorizada, facturas.obtener);
 
 export default router;

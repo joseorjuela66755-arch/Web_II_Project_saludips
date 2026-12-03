@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas/mias"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenPaciente}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 200', () => pm.response.to.have.status(200));
+      pm.test('Trae al paciente y sus citas', () => { const j = pm.response.json(); pm.expect(j.paciente.id).to.eql(1); pm.expect(j.citas).to.be.an('array').that.is.not.empty; });
+    language: text/javascript
+order: 4000

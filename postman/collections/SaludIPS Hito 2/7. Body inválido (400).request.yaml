@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "pacienteId": 1,
+      "medicoId": 1,
+      "fecha": "2027-13-45",
+      "hora": "25:99",
+      "tipo": "OTRO"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 400', () => pm.response.to.have.status(400));
+      pm.test('Trae detalles', () => pm.expect(pm.response.json().detalles).to.be.an('array').that.is.not.empty);
+    language: text/javascript
+order: 7000

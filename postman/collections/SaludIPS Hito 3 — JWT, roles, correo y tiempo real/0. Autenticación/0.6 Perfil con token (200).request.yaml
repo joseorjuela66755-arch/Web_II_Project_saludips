@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/perfil"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenMedico}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 200', () => pm.response.to.have.status(200));
+      pm.test('Rol MEDICO y sin passwordHash', () => { const u = pm.response.json().usuario; pm.expect(u.rol).to.eql('MEDICO'); pm.expect(u).to.not.have.property('passwordHash'); });
+    language: text/javascript
+order: 6000

@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/citas/paciente/1"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 200', () => pm.response.to.have.status(200));
+      pm.test('Respuesta JSON', () => pm.response.to.be.json);
+      const r = pm.response.json();
+      pm.test('Cada cita incluye su médico', () => pm.expect(r.citas[0].medico).to.have.property('nombre'));
+    language: text/javascript
+order: 6000
