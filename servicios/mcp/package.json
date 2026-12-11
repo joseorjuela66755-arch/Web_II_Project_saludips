@@ -1,0 +1,18 @@
+{
+  "name": "saludips-mcp",
+  "version": "1.0.0",
+  "description": "Servidor MCP de SaludIPS: herramientas del dominio para que una IA consulte y agende citas a través de la API",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "inspector": "npx @modelcontextprotocol/inspector node src/server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^18.0.10",
+    "zod": "^3.25.76"
+  },
+  "type": "module",
+  "private": true
+}

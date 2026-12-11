@@ -1,15 +1,14 @@
-// src/controllers/facturas.controller.js
+// src/controllers/facturas.controller.js — Semana 16: asyncHandler
 import * as servicio from '../services/facturas.service.js';
+import { noEncontrado } from '../utils/errors.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
-export async function generar(req, res, next) {
-  try { res.status(201).json(await servicio.generar(Number(req.params.id), req.body)); }
-  catch (error) { next(error); }
-}
+export const generar = asyncHandler(async (req, res) => {
+  res.status(201).json(await servicio.generar(Number(req.params.id), req.body));
+});
 
-export async function obtener(req, res, next) {
-  try {
-    const factura = await servicio.buscarPorCita(Number(req.params.id));
-    if (!factura) return res.status(404).json({ error: 'Esta cita no tiene factura' });
-    res.json(factura);
-  } catch (error) { next(error); }
-}
+export const obtener = asyncHandler(async (req, res) => {
+  const factura = await servicio.buscarPorCita(Number(req.params.id));
+  if (!factura) throw noEncontrado('Esta cita no tiene factura');
+  res.json(factura);
+});

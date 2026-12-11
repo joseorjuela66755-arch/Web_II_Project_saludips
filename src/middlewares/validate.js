@@ -1,4 +1,6 @@
 // src/middlewares/validate.js — Semana 5: valida req.body contra un esquema Zod
+import '../utils/validators/zodEs.js'; // mensajes genéricos de Zod en español
+
 export function validate(esquema) {
   return (req, res, next) => {
     const resultado = esquema.safeParse(req.body);

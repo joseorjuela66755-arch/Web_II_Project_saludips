@@ -1,4 +1,6 @@
 // prisma/schema.prisma — Semana 6 · Semana 7 (índice paciente/fecha/hora) · Hito 3 (rol PACIENTE, correo y cuenta del paciente)
+// Entrega final: historias clínicas, órdenes médicas, notificaciones (recordatorios por correo/SMS simulados),
+// registro tipo EPS (tipo y número de documento, celular), cuentas activas/inactivas y recuperación de contraseña.
 // Traducción directa de docs/diagrama-clases.png.
 // NOTA DE ADAPTACIÓN: el diagrama de clases real de SaludIPS NO tiene Sede, Servicio
 // ni HistoriaClinica como entidades separadas: "Médico" es un Usuario con rol=MEDICO
@@ -36,6 +38,51 @@ enum EstadoCita {
   NO_ASISTIO
 }
 
+// Tipos de documento de identidad usados en Colombia
+enum TipoDocumento {
+  CC // Cédula de ciudadanía
+  TI // Tarjeta de identidad
+  RC // Registro civil
+  CE // Cédula de extranjería
+  PA // Pasaporte
+  PEP // Permiso especial de permanencia
+  CD // Carné diplomático
+}
+
+enum Sexo {
+  FEMENINO
+  MASCULINO
+  OTRO
+}
+
+enum TipoOrden {
+  MEDICAMENTO
+  LABORATORIO
+  IMAGENOLOGIA
+  REMISION
+  INCAPACIDAD
+}
+
+enum CanalNotificacion {
+  EMAIL
+  SMS
+  SISTEMA
+}
+
+enum TipoNotificacion {
+  RECORDATORIO_CITA
+  CITA_AGENDADA
+  CITA_CANCELADA
+  ORDEN_EMITIDA
+  BIENVENIDA
+}
+
+enum EstadoNotificacion {
+  ENVIADA // salió por un proveedor real (SMTP)
+  SIMULADA // no hay proveedor configurado: se registra como si se hubiera enviado (demo)
+  FALLIDA
+}
+
 enum EstadoFactura {
   PENDIENTE
   PAGADA
@@ -45,13 +92,25 @@ model Usuario {
   id           Int      @id @default(autoincrement())
   nombre       String   @db.VarChar(120)
   email        String   @unique @db.VarChar(120)
-  passwordHash String   // hash bcrypt de la contraseña (nunca el texto plano)
+  passwordHash String // hash bcrypt de la contraseña (nunca el texto plano)
   rol          Rol
   especialidad String?  @db.VarChar(80)
   creadoEn     DateTime @default(now())
 
-  citasAtendidas Cita[] @relation("MedicoCitas")
-  paciente       Paciente? // si el usuario tiene rol PACIENTE, su ficha de paciente
+  // Entrega final
+  tipoDocumento    TipoDocumento?
+  documento        String?        @unique @db.VarChar(20) // permite iniciar sesión con tipo + número de documento
+  telefono         String?        @db.VarChar(20)
+  registroMedico   String?        @db.VarChar(30) // tarjeta profesional (solo MEDICO)
+  activo           Boolean        @default(true) // una cuenta inactiva no puede iniciar sesión
+  resetTokenHash   String?        @db.VarChar(64) // SHA-256 del enlace de "olvidé mi contraseña" (nunca el token en claro)
+  resetTokenExpira DateTime?
+
+  citasAtendidas       Cita[]            @relation("MedicoCitas")
+  paciente             Paciente? // si el usuario tiene rol PACIENTE, su ficha de paciente
+  historiasRegistradas HistoriaClinica[] @relation("MedicoHistorias")
+  ordenesEmitidas      OrdenMedica[]     @relation("MedicoOrdenes")
+  notificaciones       Notificacion[]
 
   @@map("usuarios")
 }
@@ -65,10 +124,20 @@ model Paciente {
   email           String?   @db.VarChar(120) // destino de la confirmación de cita (Nodemailer)
   creadoEn        DateTime  @default(now())
 
+  // Entrega final
+  tipoDocumento TipoDocumento @default(CC)
+  telefono      String?       @db.VarChar(20) // destino de los SMS (simulados)
+  sexo          Sexo?
+  direccion     String?       @db.VarChar(160)
+  ciudad        String?       @db.VarChar(80)
+
   usuarioId Int?     @unique // cuenta de acceso del paciente (opcional: puede existir sin cuenta)
   usuario   Usuario? @relation(fields: [usuarioId], references: [id])
 
-  citas Cita[]
+  citas          Cita[]
+  historias      HistoriaClinica[]
+  ordenes        OrdenMedica[]
+  notificaciones Notificacion[]
 
   @@map("pacientes")
 }
@@ -82,14 +151,19 @@ model Cita {
   prioridad Boolean    @default(false)
   creadoEn  DateTime   @default(now())
 
+  motivoCancelacion String? @db.VarChar(200)
+
   pacienteId Int
   paciente   Paciente @relation(fields: [pacienteId], references: [id])
 
   medicoId Int
-  medico   Usuario  @relation("MedicoCitas", fields: [medicoId], references: [id])
+  medico   Usuario @relation("MedicoCitas", fields: [medicoId], references: [id])
 
-  examenes Examen[]
-  factura  Factura?
+  examenes       Examen[]
+  factura        Factura?
+  historia       HistoriaClinica?
+  ordenes        OrdenMedica[]
+  notificaciones Notificacion[]
 
   @@index([medicoId, fecha, hora])
   @@index([pacienteId, fecha, hora])
@@ -121,4 +195,89 @@ model Factura {
   cita   Cita @relation(fields: [citaId], references: [id])
 
   @@map("facturas")
+}
+
+// Entrega final — registro de la atención (evolución) que el médico diligencia en cada consulta.
+// Por norma (Res. 1995/1999 y 839/2017 del MinSalud) la historia clínica se conserva: no se borra en cascada.
+model HistoriaClinica {
+  id                 Int      @id @default(autoincrement())
+  fecha              DateTime @default(now())
+  motivoConsulta     String
+  enfermedadActual   String?
+  antecedentes       String?
+  presionArterial    String?  @db.VarChar(10)
+  frecuenciaCardiaca Int?
+  temperatura        Float?
+  pesoKg             Float?
+  tallaCm            Float?
+  examenFisico       String?
+  diagnostico        String
+  codigoCie10        String?  @db.VarChar(10)
+  planTratamiento    String?
+
+  pacienteId Int
+  paciente   Paciente @relation(fields: [pacienteId], references: [id])
+
+  medicoId Int
+  medico   Usuario @relation("MedicoHistorias", fields: [medicoId], references: [id])
+
+  citaId Int?  @unique // una evolución por cita
+  cita   Cita? @relation(fields: [citaId], references: [id])
+
+  ordenes OrdenMedica[]
+
+  @@index([pacienteId, fecha])
+  @@map("historias_clinicas")
+}
+
+// Órdenes médicas: fórmula de medicamentos, laboratorios, imágenes, remisiones o incapacidades (descargables en PDF)
+model OrdenMedica {
+  id            Int       @id @default(autoincrement())
+  numero        String    @unique @db.VarChar(30)
+  tipo          TipoOrden
+  items         Json // [{ descripcion, cantidad, indicaciones }]
+  observaciones String?
+  vigenciaDias  Int       @default(30)
+  fecha         DateTime  @default(now())
+
+  pacienteId Int
+  paciente   Paciente @relation(fields: [pacienteId], references: [id])
+
+  medicoId Int
+  medico   Usuario @relation("MedicoOrdenes", fields: [medicoId], references: [id])
+
+  citaId Int?
+  cita   Cita? @relation(fields: [citaId], references: [id])
+
+  historiaId Int?
+  historia   HistoriaClinica? @relation(fields: [historiaId], references: [id])
+
+  @@index([pacienteId, fecha])
+  @@map("ordenes_medicas")
+}
+
+// Bandeja de notificaciones del paciente y bitácora de recordatorios (correo / SMS)
+model Notificacion {
+  id       Int                @id @default(autoincrement())
+  tipo     TipoNotificacion
+  canal    CanalNotificacion
+  titulo   String             @db.VarChar(150)
+  mensaje  String
+  destino  String?            @db.VarChar(120) // correo o celular enmascarado
+  estado   EstadoNotificacion @default(SIMULADA)
+  leida    Boolean            @default(false)
+  creadaEn DateTime           @default(now())
+
+  usuarioId Int?
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  pacienteId Int?
+  paciente   Paciente? @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+
+  citaId Int?
+  cita   Cita? @relation(fields: [citaId], references: [id], onDelete: SetNull)
+
+  @@unique([citaId, tipo, canal]) // un mismo recordatorio no se envía dos veces
+  @@index([pacienteId, creadaEn])
+  @@map("notificaciones")
 }

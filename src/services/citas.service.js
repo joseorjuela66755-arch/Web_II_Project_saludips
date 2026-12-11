@@ -3,9 +3,12 @@
 // antes de crear) y docs/proceso-bpmn.png (marcar NO_ASISTIO → reasignar cita prioritaria).
 // Este archivo no conoce req, res ni códigos HTTP: solo lanza errores de src/utils/errors.js.
 import prisma from '../config/database.js';
-import { noEncontrado, conflicto, datosInvalidos } from '../utils/errors.js';
+import { noEncontrado, conflicto, datosInvalidos, prohibido } from '../utils/errors.js';
 import { enviarConfirmacionCita } from './email.service.js';
-import { emitirNuevaCita } from '../sockets/index.js';
+import { emitirNuevaCita, emitirCitaActualizada } from '../sockets/index.js';
+import { logger } from '../logger.js';
+import * as notificaciones from './notificaciones.service.js';
+import { instanteCita, diaTexto } from '../utils/fechas.js';
 
 // Datos mínimos de las relaciones: se piden dentro de la misma consulta (include/select) para evitar N+1
 const pacienteResumen = { select: { id: true, nombre: true, documento: true, epsNombre: true } };
@@ -23,7 +26,12 @@ export async function listar({ medicoId, pacienteId, estado, fecha } = {}) {
       estado: estado ?? undefined,
       fecha: fecha ?? undefined,
     },
-    include: { paciente: true, medico: medicoResumen }, // Hito 3: medico: true devolvía passwordHash
+    include: {
+      paciente: true,
+      medico: medicoResumen, // Hito 3: medico: true devolvía passwordHash
+      historia: { select: { id: true } }, // entrega final: el frontend sabe si ya hay evolución registrada
+      _count: { select: { ordenes: true } },
+    },
     orderBy: [{ fecha: 'asc' }, { hora: 'asc' }],
   });
 }
@@ -31,7 +39,7 @@ export async function listar({ medicoId, pacienteId, estado, fecha } = {}) {
 export async function buscarPorId(id) {
   return prisma.cita.findUnique({
     where: { id },
-    include: { paciente: true, medico: medicoResumen, examenes: true, factura: true },
+    include: { paciente: true, medico: medicoResumen, examenes: true, factura: true, historia: { select: { id: true } }, _count: { select: { ordenes: true } } },
   });
 }
 
@@ -95,12 +103,15 @@ export async function listarPorPaciente(pacienteId, { estado, fecha } = {}) {
 // ya ve la cita recién creada y recibe 409. El bloqueo se hace SIEMPRE en el mismo orden
 // (primero médico, luego paciente) para que dos transacciones nunca se esperen entre sí (deadlock).
 export async function agendar({ pacienteId, medicoId, fecha, hora, tipo, prioridad }) {
+  // Entrega final: no se agendan citas en el pasado (hora de Colombia)
+  if (instanteCita({ fecha, hora }).getTime() <= Date.now()) throw datosInvalidos('No se pueden agendar citas en una fecha u hora que ya pasó');
+
   const creada = await prisma.$transaction(
     async (tx) => {
       // 1. Bloqueo del médico (y comprobación de que existe y es MEDICO)
       const medicos = await tx.$queryRaw`
-        SELECT "id" FROM "usuarios" WHERE "id" = ${medicoId} AND "rol" = 'MEDICO' FOR UPDATE`;
-      if (medicos.length === 0) throw datosInvalidos(`No existe el médico ${medicoId}`);
+        SELECT "id" FROM "usuarios" WHERE "id" = ${medicoId} AND "rol" = 'MEDICO' AND "activo" = true FOR UPDATE`;
+      if (medicos.length === 0) throw datosInvalidos(`No existe un médico activo con id ${medicoId}`);
 
       // 2. Bloqueo del paciente (y comprobación de que existe)
       const pacientes = await tx.$queryRaw`
@@ -142,7 +153,7 @@ function notificarNuevaCita(cita) {
   try {
     emitirNuevaCita(cita);
   } catch (error) {
-    console.error('No se pudo emitir "nueva-cita":', error.message);
+    logger.error({ err: error, citaId: cita.id }, 'No se pudo emitir "nueva-cita"');
   }
 
   enviarConfirmacionCita(cita.paciente.email, {
@@ -155,9 +166,19 @@ function notificarNuevaCita(cita) {
     especialidad: cita.medico.especialidad,
   })
     .then((resultado) => {
-      if (!resultado.enviado) console.warn(`Correo de la cita ${cita.id} no enviado: ${resultado.motivo}`);
+      if (resultado.enviado) logger.info({ citaId: cita.id, mensajeId: resultado.id }, 'Correo de confirmación enviado');
+      else logger.warn({ citaId: cita.id, motivo: resultado.motivo }, 'Correo de confirmación no enviado');
     })
-    .catch((error) => console.error(`Falló el correo de la cita ${cita.id}:`, error.message));
+    .catch((error) => logger.error({ err: error, citaId: cita.id }, 'Falló el envío del correo de confirmación'));
+
+  // Entrega final: queda también en la bandeja del paciente
+  notificaciones
+    .crear({
+      tipo: 'CITA_AGENDADA', canal: 'SISTEMA', pacienteId: cita.paciente.id, citaId: cita.id,
+      titulo: `Cita #${cita.id} confirmada`,
+      mensaje: `${cita.tipo === 'EXAMEN' ? 'Examen' : 'Consulta'} con ${cita.medico.nombre} el ${diaTexto(cita.fecha)} a las ${cita.hora}. Te enviaremos un recordatorio por correo y SMS antes de la cita.`,
+    })
+    .catch((error) => logger.error({ err: error, citaId: cita.id }, 'No se pudo notificar la cita agendada'));
 }
 
 // Reto del BPMN: al marcar NO_ASISTIO, si existe una cita prioritaria posterior del mismo
@@ -167,6 +188,7 @@ export async function cambiarEstado(id, estado) {
   if (!cita) throw noEncontrado('Cita no encontrada');
 
   const actualizada = await prisma.cita.update({ where: { id }, data: { estado } });
+  notificarActualizacion(actualizada);
 
   if (estado !== 'NO_ASISTIO') return { cita: actualizada, reasignada: null };
 
@@ -187,6 +209,47 @@ export async function cambiarEstado(id, estado) {
     where: { id: siguientePrioritaria.id },
     data: { hora: cita.hora },
   });
+  notificarActualizacion(reasignada);
 
   return { cita: actualizada, reasignada };
+}
+
+// Aviso en tiempo real de un cambio de estado/hora; nunca rompe la operación si el socket falla
+function notificarActualizacion(cita) {
+  try {
+    emitirCitaActualizada(cita);
+  } catch (error) {
+    logger.error({ err: error, citaId: cita.id }, 'No se pudo emitir "cita-actualizada"');
+  }
+}
+
+// Entrega final — cancelar una cita (PATCH /api/citas/:id/cancelar).
+// El paciente solo cancela las suyas, solo si siguen PROGRAMADAS y con al menos HORAS_MINIMAS de anticipación
+// (configurable con CANCELACION_HORAS_MINIMAS, por defecto 2). El personal puede cancelar sin esa restricción.
+export async function cancelar(cita, usuario, motivo) {
+  if (cita.estado !== 'PROGRAMADA') throw conflicto(`La cita ya está ${cita.estado.replace('_', ' ').toLowerCase()} y no se puede cancelar`);
+  if (usuario.rol === 'PACIENTE') {
+    if (usuario.paciente?.id !== cita.pacienteId) throw prohibido('Solo puedes cancelar tus propias citas');
+    const horasMinimas = Number(process.env.CANCELACION_HORAS_MINIMAS ?? 2);
+    const faltanMs = instanteCita(cita).getTime() - Date.now();
+    if (faltanMs < 0) throw conflicto('La cita ya pasó; no se puede cancelar');
+    if (faltanMs < horasMinimas * 3600 * 1000) {
+      throw conflicto(`Solo puedes cancelar con al menos ${horasMinimas} hora(s) de anticipación. Comunícate con la IPS`);
+    }
+  }
+  const motivoFinal = motivo || (usuario.rol === 'PACIENTE' ? 'Cancelada por el paciente' : `Cancelada por ${usuario.nombre}`);
+  const actualizada = await prisma.cita.update({
+    where: { id: cita.id },
+    data: { estado: 'CANCELADA', motivoCancelacion: motivoFinal },
+    include: { paciente: pacienteResumen, medico: medicoResumen },
+  });
+  notificarActualizacion(actualizada);
+  notificaciones
+    .crear({
+      tipo: 'CITA_CANCELADA', canal: 'SISTEMA', pacienteId: cita.pacienteId, citaId: cita.id,
+      titulo: `Cita #${cita.id} cancelada`,
+      mensaje: `Se canceló la cita del ${diaTexto(cita.fecha)} a las ${cita.hora} con ${actualizada.medico.nombre}. Motivo: ${motivoFinal}.`,
+    })
+    .catch((error) => logger.error({ err: error, citaId: cita.id }, 'No se pudo notificar la cancelación'));
+  return actualizada;
 }

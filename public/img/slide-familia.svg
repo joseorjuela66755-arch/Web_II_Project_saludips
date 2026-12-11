@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5f7f1"/><stop offset="1" stop-color="#cdeee3"/></linearGradient></defs>
+  <rect width="1200" height="600" fill="url(#bg)"/>
+  <circle cx="900" cy="300" r="250" fill="#d6f2e8"/>
+  <!-- escudo con corazón -->
+  <path d="M900 90l170 60v120c0 120-80 200-170 240-90-40-170-120-170-240V150z" fill="#ffffff" opacity=".85"/>
+  <path d="M900 120l140 50v100c0 100-65 168-140 202-75-34-140-102-140-202V170z" fill="#12a37f" opacity=".16"/>
+  <path d="M900 380c-70-45-110-85-110-130 0-32 24-56 54-56 24 0 42 14 56 34 14-20 32-34 56-34 30 0 54 24 54 56 0 45-40 85-110 130z" fill="#e2525c"/>
+  <path d="M818 270h40l14-26 18 48 16-34 10 12h66" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- familia -->
+  <g transform="translate(600 250)">
+    <g><path d="M0 330c0-90 30-140 80-140s80 50 80 140z" fill="#0b4f9c"/><ellipse cx="80" cy="140" rx="40" ry="44" fill="#e2ad89"/><path d="M40 135c0-36 20-50 42-50s40 16 38 46c-12-14-30-20-46-18-14 2-24 10-34 22z" fill="#2c2c36"/></g>
+    <g transform="translate(140 30)"><path d="M0 300c0-90 30-140 78-140s78 50 78 140z" fill="#e2525c"/><ellipse cx="78" cy="112" rx="38" ry="42" fill="#f3c6a5"/><path d="M38 110c0-42 22-56 42-56 26 0 42 20 38 52 6 30 0 60-10 76 2-30-2-56-14-70-18 6-38 4-56-2z" fill="#6b3a26"/></g>
+    <g transform="translate(95 150)"><path d="M0 180c0-60 20-90 52-90s52 30 52 90z" fill="#f2b632"/><ellipse cx="52" cy="62" rx="28" ry="30" fill="#f6cfb0"/><path d="M24 58c0-26 14-36 30-36s28 12 26 34c-10-10-22-14-34-12-10 2-16 6-22 14z" fill="#4a2f22"/></g>
+  </g>
+  <!-- cruces flotantes -->
+  <g fill="#12a37f" opacity=".5"><path d="M1090 90h12v18h18v12h-18v18h-12v-18h-18v-12h18z"/><path d="M640 120h9v14h14v9h-14v14h-9v-14h-14v-9h14z"/></g>
+</svg>

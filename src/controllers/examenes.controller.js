@@ -1,12 +1,11 @@
-// src/controllers/examenes.controller.js
+// src/controllers/examenes.controller.js — Semana 16: asyncHandler
 import * as servicio from '../services/examenes.service.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
-export async function registrar(req, res, next) {
-  try { res.status(201).json(await servicio.registrar(Number(req.params.id), req.body)); }
-  catch (error) { next(error); }
-}
+export const registrar = asyncHandler(async (req, res) => {
+  res.status(201).json(await servicio.registrar(Number(req.params.id), req.body));
+});
 
-export async function listarPorCita(req, res, next) {
-  try { res.json(await servicio.listarPorCita(Number(req.params.id))); }
-  catch (error) { next(error); }
-}
+export const listarPorCita = asyncHandler(async (req, res) => {
+  res.json(await servicio.listarPorCita(Number(req.params.id)));
+});

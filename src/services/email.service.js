@@ -1,70 +1,48 @@
-// src/services/email.service.js — Hito 3: servicio externo de correo (Nodemailer + SMTP)
-// Si no hay SMTP_HOST configurado, el correo se omite con un aviso en consola: agendar una cita nunca falla por el correo.
-import nodemailer from 'nodemailer';
+// src/services/email.service.js — cliente del microservicio notificaciones-pdf (antes: Nodemailer dentro del Core)
+// El Core ya no habla con el servidor SMTP: le pide el envío a POST {NOTIFICACIONES_URL}/interno/correo con la clave interna.
+// Si el microservicio no está configurado o no responde, el correo se omite: agendar una cita NUNCA falla por el correo.
+import { logger } from '../logger.js';
 
-let transporte = null;
+const TIEMPO_MAXIMO_MS = 8000;
 
-function obtenerTransporte() {
-  if (!process.env.SMTP_HOST) return null;
-  transporte ??= nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT ?? 587),
-    secure: process.env.SMTP_SECURE === 'true', // true solo para el puerto 465; con 587 se usa STARTTLS
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-  });
-  return transporte;
-}
+export const servicioCorreoConfigurado = () => Boolean(process.env.NOTIFICACIONES_URL && process.env.INTERNAL_API_KEY);
 
-// Evita que un nombre como "<script>" se interprete como HTML dentro del correo
-function escaparHtml(texto) {
-  return String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// { para, asunto, titulo, parrafos[], enlace? } → { enviado: true, id } | { enviado: false, motivo }
+// Lanza solo si el microservicio respondió con error (el llamador decide si marca el aviso como FALLIDO).
+export async function enviarCorreo({ para, asunto, titulo, parrafos = [], enlace }) {
+  if (!para) return { enviado: false, motivo: 'Sin correo de destino' };
+  if (!servicioCorreoConfigurado()) return { enviado: false, motivo: 'Servicio de notificaciones no configurado (NOTIFICACIONES_URL)' };
+
+  let respuesta;
+  try {
+    respuesta = await fetch(`${process.env.NOTIFICACIONES_URL.replace(/\/$/, '')}/interno/correo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Clave-Interna': process.env.INTERNAL_API_KEY },
+      body: JSON.stringify({ para, asunto, titulo, parrafos, enlace }),
+      signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
+    });
+  } catch (error) {
+    logger.warn({ err: error.message }, 'El microservicio de notificaciones no respondió');
+    return { enviado: false, motivo: 'Servicio de notificaciones no disponible' };
+  }
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) throw new Error(`notificaciones-pdf respondió ${respuesta.status}: ${cuerpo.error ?? 'sin detalle'}`);
+  return cuerpo;
 }
 
 // detallesCita: { id, fecha (Date o 'YYYY-MM-DD'), hora, tipo, pacienteNombre, medicoNombre, especialidad? }
-// Devuelve { enviado: true, id } o { enviado: false, motivo }. Lanza error solo si el servidor SMTP falla.
 export async function enviarConfirmacionCita(emailPaciente, detallesCita) {
   if (!emailPaciente) return { enviado: false, motivo: 'El paciente no tiene correo registrado' };
-
-  const transportador = obtenerTransporte();
-  if (!transportador) return { enviado: false, motivo: 'SMTP no configurado (falta SMTP_HOST)' };
-
   const dia = detallesCita.fecha instanceof Date ? detallesCita.fecha.toISOString().slice(0, 10) : String(detallesCita.fecha);
-  const tipo = detallesCita.tipo === 'EXAMEN' ? 'Examen' : 'Consulta';
-  const medico = detallesCita.especialidad
-    ? `${detallesCita.medicoNombre} (${detallesCita.especialidad})`
-    : detallesCita.medicoNombre;
-
-  const texto = [
-    `Hola ${detallesCita.pacienteNombre},`,
-    '',
-    'Tu cita en SaludIPS quedó confirmada:',
-    `  · Tipo: ${tipo}`,
-    `  · Fecha: ${dia}`,
-    `  · Hora: ${detallesCita.hora}`,
-    `  · Profesional: ${medico}`,
-    `  · Número de cita: ${detallesCita.id}`,
-    '',
-    'Si no puedes asistir, cancélala con anticipación para liberar el horario.',
-  ].join('\n');
-
-  const html = `
-    <h2>Cita confirmada</h2>
-    <p>Hola <strong>${escaparHtml(detallesCita.pacienteNombre)}</strong>, tu cita en SaludIPS quedó confirmada:</p>
-    <ul>
-      <li><strong>Tipo:</strong> ${tipo}</li>
-      <li><strong>Fecha:</strong> ${escaparHtml(dia)}</li>
-      <li><strong>Hora:</strong> ${escaparHtml(detallesCita.hora)}</li>
-      <li><strong>Profesional:</strong> ${escaparHtml(medico)}</li>
-      <li><strong>Número de cita:</strong> ${detallesCita.id}</li>
-    </ul>
-    <p>Si no puedes asistir, cancélala con anticipación para liberar el horario.</p>`;
-
-  const info = await transportador.sendMail({
-    from: process.env.MAIL_FROM ?? 'SaludIPS <no-reply@saludips.co>',
-    to: emailPaciente,
-    subject: `Confirmación de tu cita #${detallesCita.id} — SaludIPS`,
-    text: texto,
-    html,
+  const medico = detallesCita.especialidad ? `${detallesCita.medicoNombre} (${detallesCita.especialidad})` : detallesCita.medicoNombre;
+  return enviarCorreo({
+    para: emailPaciente,
+    asunto: `Confirmación de tu cita #${detallesCita.id} — SaludIPS`,
+    titulo: 'Cita confirmada',
+    parrafos: [
+      `Hola ${detallesCita.pacienteNombre}, tu cita en SaludIPS quedó confirmada.`,
+      `${detallesCita.tipo === 'EXAMEN' ? 'Examen' : 'Consulta'} el ${dia} a las ${detallesCita.hora} con ${medico}. Número de cita: ${detallesCita.id}.`,
+      'Si no puedes asistir, cancélala con anticipación para liberar el horario.',
+    ],
   });
-  return { enviado: true, id: info.messageId };
 }

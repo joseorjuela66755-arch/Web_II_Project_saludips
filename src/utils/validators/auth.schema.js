@@ -1,35 +1,84 @@
-// src/utils/validators/auth.schema.js — Hito 3: validación de registro e inicio de sesión
+// src/utils/validators/auth.schema.js — Hito 3: registro e inicio de sesión
+// Entrega final: registro tipo portal EPS (tipo y número de documento, nombres, apellidos, celular, aceptación de
+// términos y tratamiento de datos), login por correo o por documento y recuperación de contraseña.
 import { z } from 'zod';
+import { textoLibre } from './texto.js';
+import { SEXOS, celular, documento, email, fechaNacimiento, passwordSegura, tipoDocumento } from './comunes.js';
 
-const email = z.string().trim().toLowerCase().email('El email no es válido').max(120);
-// bcrypt solo usa los primeros 72 bytes de la contraseña: se limita para que no haya sorpresas
-const password = z
-  .string()
-  .min(8, 'La contraseña debe tener al menos 8 caracteres')
-  .max(72, 'La contraseña no puede superar 72 caracteres');
+const nombrePersona = (campo) => textoLibre(60).pipe(z.string().min(2, `${campo} es obligatorio`));
 
+// POST /api/auth/register — registro público: siempre crea un PACIENTE (el personal lo crea el ADMIN en /api/medicos y /api/usuarios)
 export const registerSchema = z
   .object({
-    nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
+    tipoDocumento,
+    documento,
+    nombres: nombrePersona('El nombre'),
+    apellidos: nombrePersona('El apellido'),
+    fechaNacimiento,
+    sexo: z.enum(SEXOS, { errorMap: () => ({ message: 'Selecciona el sexo' }) }),
+    telefono: celular,
     email,
-    password,
-    // Sin token solo se permite PACIENTE (lo valida el servicio); crear MEDICO/ADMIN/ADMINISTRATIVO exige un ADMIN
-    rol: z.enum(['ADMIN', 'MEDICO', 'ADMINISTRATIVO', 'PACIENTE']).default('PACIENTE'),
-    especialidad: z.string().trim().min(1).max(80).optional(),
-    documento: z.string().trim().min(5, 'El documento debe tener al menos 5 caracteres').max(20).optional(),
-    epsNombre: z.string().trim().max(80).optional(),
-    fechaNacimiento: z.coerce.date().optional(),
+    confirmarEmail: email,
+    password: passwordSegura,
+    confirmarPassword: z.string(),
+    epsNombre: textoLibre(80).optional(),
+    direccion: textoLibre(160).optional(),
+    ciudad: textoLibre(80).optional(),
+    aceptaTerminos: z.literal(true, { errorMap: () => ({ message: 'Debes aceptar los términos y condiciones' }) }),
+    aceptaDatos: z.literal(true, { errorMap: () => ({ message: 'Debes autorizar el tratamiento de datos personales' }) }),
   })
-  .superRefine((datos, ctx) => {
-    if (datos.rol === 'PACIENTE' && !datos.documento) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['documento'], message: 'El documento es obligatorio para pacientes' });
-    }
-    if (datos.rol === 'MEDICO' && !datos.especialidad) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['especialidad'], message: 'La especialidad es obligatoria para médicos' });
-    }
+  .superRefine((d, ctx) => {
+    if (d.email !== d.confirmarEmail) ctx.addIssue({ code: 'custom', path: ['confirmarEmail'], message: 'Los correos no coinciden' });
+    if (d.password !== d.confirmarPassword) ctx.addIssue({ code: 'custom', path: ['confirmarPassword'], message: 'Las contraseñas no coinciden' });
   });
 
-export const loginSchema = z.object({
-  email,
-  password: z.string().min(1, 'La contraseña es obligatoria').max(72),
-});
+// POST /api/auth/login — con correo (personal) o con tipo + número de documento (como en el portal EPS)
+export const loginSchema = z
+  .object({
+    email: email.optional(),
+    tipoDocumento: tipoDocumento.optional(),
+    documento: documento.optional(),
+    password: z.string().min(1, 'La contraseña es obligatoria').max(72),
+  })
+  .superRefine((d, ctx) => {
+    if (d.email) return;
+    if (!d.documento) ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe tu correo o tu número de documento' });
+    if (d.documento && !d.tipoDocumento) ctx.addIssue({ code: 'custom', path: ['tipoDocumento'], message: 'Selecciona el tipo de documento' });
+  });
+
+// POST /api/auth/olvide-password — mismo criterio: correo, o tipo + número de documento
+export const olvideSchema = z
+  .object({ email: email.optional(), tipoDocumento: tipoDocumento.optional(), documento: documento.optional() })
+  .superRefine((d, ctx) => {
+    if (d.email) return;
+    if (!d.documento) ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe tu correo o tu número de documento' });
+    if (d.documento && !d.tipoDocumento) ctx.addIssue({ code: 'custom', path: ['tipoDocumento'], message: 'Selecciona el tipo de documento' });
+  });
+
+// POST /api/auth/restablecer-password
+export const restablecerSchema = z
+  .object({
+    token: z.string().regex(/^[a-f0-9]{64}$/, 'El enlace de recuperación no es válido'),
+    password: passwordSegura,
+    confirmarPassword: z.string(),
+  })
+  .refine((d) => d.password === d.confirmarPassword, { path: ['confirmarPassword'], message: 'Las contraseñas no coinciden' });
+
+// PUT /api/auth/perfil — el usuario actualiza sus datos de contacto
+export const perfilSchema = z
+  .object({
+    telefono: celular.optional(),
+    direccion: textoLibre(160).optional(),
+    ciudad: textoLibre(80).optional(),
+    epsNombre: textoLibre(80).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, 'Envía al menos un dato para actualizar');
+
+// PUT /api/auth/password — cambio de contraseña con sesión iniciada
+export const cambiarPasswordSchema = z
+  .object({
+    actual: z.string().min(1, 'Escribe tu contraseña actual').max(72),
+    nueva: passwordSegura,
+    confirmarNueva: z.string(),
+  })
+  .refine((d) => d.nueva === d.confirmarNueva, { path: ['confirmarNueva'], message: 'Las contraseñas no coinciden' });

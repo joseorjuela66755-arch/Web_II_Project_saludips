@@ -1,42 +1,125 @@
-# docker-compose.yml — Hito 3: API (puerto 3000) + PostgreSQL 16 (puerto 5432)
-# Uso:  docker compose up -d --build
+# docker-compose.yml — Entrega final: arquitectura de microservicios de SaludIPS (5 servicios)
+#
+#   Navegador ──► gateway :4000 ──┬─► core :4001 ──┬─► db (PostgreSQL 16)
+#   (ÚNICO puerto publicado)      │  /api, /socket.io, /   └─► cache (Redis 7)
+#                                 └─► notificaciones-pdf :4002 (PDFKit + Nodemailer)
+#                                       /pdf/*   (pide los datos al core con el token del usuario)
+#
+# Uso:  cp .env.example .env   →   docker compose up -d --build   →   docker compose exec core npm run seed
+# Interfaz: http://localhost:4000 · Swagger: http://localhost:4000/api-docs · Estado: http://localhost:4000/gateway/salud
+# db, cache, core y notificaciones-pdf NO publican puertos: solo se ven dentro de la red interna "saludips".
+
+x-registro: &registro
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
 services:
-  saludips-db:
+  db:
     image: postgres:16
-    container_name: saludips-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: saludips
-      POSTGRES_PASSWORD: saludips123
-      POSTGRES_DB: saludips_db
-    ports:
-      - "${DB_PORT:-5432}:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-saludips}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saludips123}
+      POSTGRES_DB: ${POSTGRES_DB:-saludips_db}
     volumes:
       - saludips_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U saludips -d saludips_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    networks: [saludips]
+    <<: *registro
 
-  saludips-api:
-    build: .
-    container_name: saludips-api
+  cache:
+    image: redis:7-alpine
     restart: unless-stopped
-    depends_on:
-      saludips-db:
-        condition: service_healthy
-    # Lee JWT_SECRET, SMTP_*, etc. desde tu .env (si no existe, solo valen las variables de abajo)
+    # Solo caché: sin persistencia en disco y con límite de memoria (borra lo menos usado si se llena)
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [saludips]
+    <<: *registro
+
+  notificaciones-pdf:
+    build: ./servicios/notificaciones-pdf
+    restart: unless-stopped
+    # SMTP_*, MAIL_FROM e IPS_* (encabezado de los PDF) salen de tu .env
     env_file:
       - path: .env
         required: false
     environment:
-      # Dentro de la red de Docker la base se llama "saludips-db" y escucha en 5432 (sobrescribe la de .env, que apunta a localhost)
-      DATABASE_URL: postgresql://saludips:saludips123@saludips-db:5432/saludips_db?schema=public
-      PORT: 3000
-      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en tu archivo .env antes de levantar la API}
+      PORT: 4002
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: America/Bogota
+      CORE_URL: http://core:4001
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Define INTERNAL_API_KEY en tu archivo .env}
+    expose: ["4002"]
+    networks: [saludips]
+    <<: *registro
+
+  core:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      notificaciones-pdf:
+        condition: service_healthy
+    # JWT_SECRET, SEED_*, ORIGENES_PERMITIDOS, etc. salen de tu .env; las de abajo tienen prioridad
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 4001
+      TZ: America/Bogota
+      # En local "development": permite los datos de demostración del seed y el enlace de recuperación sin SMTP
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-saludips}:${POSTGRES_PASSWORD:-saludips123}@db:5432/${POSTGRES_DB:-saludips_db}?schema=public
+      REDIS_URL: redis://cache:6379
+      NOTIFICACIONES_URL: http://notificaciones-pdf:4002
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Define INTERNAL_API_KEY en tu archivo .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en tu archivo .env}
+      # Un proxy de confianza delante (el gateway): así el rate limit ve la IP real del cliente
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-http://localhost:4000}
+    expose: ["4001"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4001/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+    networks: [saludips]
+    <<: *registro
+
+  gateway:
+    build: ./servicios/gateway
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+      notificaciones-pdf:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: ${NODE_ENV:-development}
+      CORE_URL: http://core:4001
+      PDF_URL: http://notificaciones-pdf:4002
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "${GATEWAY_PORT:-4000}:4000"
+    networks: [saludips]
+    <<: *registro
+
+networks:
+  saludips:
+    name: saludips
 
 volumes:
   saludips_data:

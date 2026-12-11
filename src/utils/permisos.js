@@ -35,3 +35,10 @@ export function filtrosSegunRol(usuario, filtros = {}) {
   }
   return filtros;
 }
+
+// Entrega final — historia clínica: datos sensibles (Ley 1581/2012). La ven los médicos, el ADMIN y el propio paciente.
+// El personal ADMINISTRATIVO agenda y factura, pero NO accede al contenido clínico.
+export function puedeVerHistoria(usuario, pacienteId) {
+  if (usuario.rol === 'ADMIN' || usuario.rol === 'MEDICO') return true;
+  return usuario.rol === 'PACIENTE' && usuario.paciente?.id === pacienteId;
+}

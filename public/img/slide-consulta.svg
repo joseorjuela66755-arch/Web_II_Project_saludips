@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6f1fc"/><stop offset="1" stop-color="#cfe6f7"/></linearGradient>
+    <linearGradient id="bata" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4edf5"/></linearGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#bg)"/>
+  <circle cx="930" cy="120" r="220" fill="#d7ebfa"/>
+  <circle cx="1100" cy="520" r="160" fill="#c6e4f5"/>
+  <!-- ventana -->
+  <rect x="640" y="70" width="230" height="170" rx="14" fill="#f6fbff" stroke="#b9d6ee" stroke-width="6"/>
+  <path d="M755 70v170M640 155h230" stroke="#b9d6ee" stroke-width="6"/>
+  <!-- cruz en pared -->
+  <rect x="1010" y="80" width="90" height="90" rx="18" fill="#12a37f" opacity=".9"/>
+  <path d="M1047 95h16v23h23v16h-23v23h-16v-23h-23v-16h23z" fill="#fff"/>
+  <!-- escritorio -->
+  <rect x="560" y="420" width="640" height="26" rx="8" fill="#9fc3e0"/>
+  <rect x="590" y="446" width="20" height="154" fill="#8cb3d2"/>
+  <rect x="1150" y="446" width="20" height="154" fill="#8cb3d2"/>
+  <!-- monitor con pulso -->
+  <rect x="1000" y="300" width="160" height="110" rx="10" fill="#0b4f9c"/>
+  <path d="M1015 360h30l12-28 18 52 14-36 10 12h45" fill="none" stroke="#5ff0c5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="1070" y="410" width="20" height="12" fill="#0b4f9c"/>
+  <!-- médica -->
+  <g transform="translate(700 150)">
+    <path d="M40 270c0-90 40-140 110-140s110 50 110 140v40H40z" fill="url(#bata)"/>
+    <path d="M150 130l-30 50 30 120 30-120z" fill="#3c8dd8"/>
+    <path d="M118 135l32 45 32-45" fill="none" stroke="#dbe6ef" stroke-width="6"/>
+    <rect x="132" y="100" width="36" height="40" rx="10" fill="#f2c4a2"/>
+    <ellipse cx="150" cy="70" rx="46" ry="52" fill="#f6cfb0"/>
+    <path d="M100 70c0-50 25-70 52-70s50 22 50 58c-12-20-38-30-60-28-18 2-30 18-42 40z" fill="#4a2f22"/>
+    <path d="M196 60c10 30 6 70-10 90 20-6 26-40 24-62z" fill="#4a2f22"/>
+    <circle cx="134" cy="76" r="4" fill="#2a1d16"/><circle cx="166" cy="76" r="4" fill="#2a1d16"/>
+    <path d="M138 98q12 9 24 0" fill="none" stroke="#c0735a" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- estetoscopio -->
+    <path d="M112 150c-10 60 10 90 38 90s48-30 38-90" fill="none" stroke="#1c3550" stroke-width="5"/>
+    <circle cx="150" cy="244" r="12" fill="#c9d6e2" stroke="#1c3550" stroke-width="4"/>
+    <!-- portapapeles -->
+    <rect x="200" y="190" width="70" height="92" rx="8" fill="#ffffff" stroke="#9fb6cb" stroke-width="4" transform="rotate(8 235 236)"/>
+    <path d="M215 215h40M215 232h40M215 249h28" stroke="#3c8dd8" stroke-width="5" stroke-linecap="round" transform="rotate(8 235 236)"/>
+  </g>
+  <!-- paciente -->
+  <g transform="translate(520 250)">
+    <path d="M10 200c0-70 28-110 85-110s85 40 85 110v30H10z" fill="#12a37f"/>
+    <rect x="80" y="70" width="30" height="34" rx="9" fill="#d9a07c"/>
+    <ellipse cx="95" cy="44" rx="38" ry="42" fill="#e2ad89"/>
+    <path d="M57 40c2-34 22-46 40-46 26 0 40 18 38 46-10-14-28-22-44-20-14 2-24 10-34 20z" fill="#24324a"/>
+    <circle cx="82" cy="48" r="3.5" fill="#1b1b1b"/><circle cx="108" cy="48" r="3.5" fill="#1b1b1b"/>
+    <path d="M85 64q10 7 20 0" fill="none" stroke="#9a5a43" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <!-- planta -->
+  <g transform="translate(600 300)"><rect x="-2" y="80" width="44" height="40" rx="6" fill="#e9f3fa"/></g>
+</svg>

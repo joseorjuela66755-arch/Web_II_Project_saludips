@@ -1,6 +1,7 @@
 // src/servidor-nativo.js — Semana 3: servidor HTTP nativo (sin Express) para /api/pacientes
 // Trazabilidad: entidad Paciente tomada de docs/diagrama-clases.png (id, nombre, documento, epsNombre, fechaNacimiento)
 import http from 'node:http';
+import { logger } from './logger.js';
 
 let pacientes = [
   { id: 1, nombre: 'Laura Gómez', documento: '1053812345', epsNombre: 'Nueva EPS', fechaNacimiento: '1994-03-12' },
@@ -83,5 +84,5 @@ const servidor = http.createServer(async (req, res) => {
 });
 
 servidor.listen(3000, () => {
-  console.log('SaludIPS (nativo) en http://localhost:3000');
+  logger.info('SaludIPS (nativo) en http://localhost:3000');
 });

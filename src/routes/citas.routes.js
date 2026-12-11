@@ -6,6 +6,8 @@ import { Router } from 'express';
 import * as citas from '../controllers/citas.controller.js';
 import * as examenes from '../controllers/examenes.controller.js';
 import * as facturas from '../controllers/facturas.controller.js';
+import * as clinico from '../controllers/clinico.controller.js';
+import * as notificaciones from '../controllers/notificaciones.controller.js';
 import { validate } from '../middlewares/validate.js';
 import { validateQuery } from '../middlewares/validateQuery.js';
 import { validateId } from '../middlewares/validateId.js';
@@ -21,6 +23,7 @@ import {
 } from '../utils/validators/cita.schema.js';
 import { examenSchema } from '../utils/validators/examen.schema.js';
 import { facturaSchema } from '../utils/validators/factura.schema.js';
+import { historiaSchema, ordenSchema, cancelarSchema } from '../utils/validators/clinico.schema.js';
 
 const router = Router();
 
@@ -43,5 +46,15 @@ router.get('/:id/examenes', autorizarRoles(...TODOS_LOS_ROLES), validateId, carg
 // Factura: la genera el personal administrativo; la ven quienes pueden ver la cita
 router.post('/:id/factura', autorizarRoles('ADMIN', 'ADMINISTRATIVO'), validateId, validate(facturaSchema), facturas.generar);
 router.get('/:id/factura', autorizarRoles(...TODOS_LOS_ROLES), validateId, cargarCitaAutorizada, facturas.obtener);
+
+// Entrega final
+// Cancelar: el paciente (solo las suyas, con anticipación mínima) o el personal
+router.patch('/:id/cancelar', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'PACIENTE'), validateId, cargarCitaAutorizada, validate(cancelarSchema), citas.cancelar);
+// Historia clínica y órdenes: las diligencia el médico de la cita (o ADMIN); el controlador verifica que sea SU cita
+router.post('/:id/historia', autorizarRoles('ADMIN', 'MEDICO'), validateId, cargarCitaAutorizada, validate(historiaSchema), clinico.registrarHistoria);
+router.get('/:id/historia', autorizarRoles('ADMIN', 'MEDICO', 'PACIENTE'), validateId, cargarCitaAutorizada, clinico.historiaDeCita);
+router.post('/:id/ordenes', autorizarRoles('ADMIN', 'MEDICO'), validateId, cargarCitaAutorizada, validate(ordenSchema), clinico.emitirOrden);
+// Simular el recordatorio por correo y SMS de esta cita
+router.post('/:id/recordatorio', autorizarRoles('ADMIN', 'ADMINISTRATIVO', 'PACIENTE'), validateId, cargarCitaAutorizada, notificaciones.recordatorioDeCita);
 
 export default router;

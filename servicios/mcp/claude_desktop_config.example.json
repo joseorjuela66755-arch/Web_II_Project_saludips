@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "saludips": {
+      "command": "node",
+      "args": ["C:\\RUTA\\AL\\REPO\\servicios\\mcp\\src\\server.js"]
+    }
+  }
+}

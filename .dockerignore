@@ -1,10 +1,19 @@
+# Contexto de la imagen del Core. Cada microservicio de servicios/ tiene su propio Dockerfile y contexto.
 node_modules
 npm-debug.log
 .env
+.env.*
 .git
 .gitignore
+.github
 docs
 experimentos
+postman
+.postman
+servicios
+saludips-hito_2
+saludips-hito_2.zip
 Dockerfile
 docker-compose.yml
 *.md
+coverage

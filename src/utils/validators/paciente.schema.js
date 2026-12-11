@@ -1,12 +1,19 @@
-// src/utils/validators/paciente.schema.js — Semana 5 (Hito 3: email opcional para la confirmación de citas)
+// src/utils/validators/paciente.schema.js — Semana 5 · Hito 3 (email) · Entrega final (datos tipo EPS)
 import { z } from 'zod';
+import { textoLibre } from './texto.js';
+import { SEXOS, celular, documento, fechaNacimiento, tipoDocumento } from './comunes.js';
 
 export const pacienteSchema = z.object({
-  nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
-  documento: z.string().trim().min(5, 'El documento debe tener al menos 5 caracteres').max(20),
-  epsNombre: z.string().trim().max(80).optional(),
+  nombre: textoLibre(120).pipe(z.string().min(1, 'El nombre es obligatorio')),
+  tipoDocumento: tipoDocumento.default('CC'),
+  documento,
+  epsNombre: textoLibre(80).optional(),
   email: z.string().trim().toLowerCase().email('El email no es válido').max(120).optional(),
-  fechaNacimiento: z.coerce.date().optional(),
+  fechaNacimiento: fechaNacimiento.optional(),
+  telefono: celular.optional(),
+  sexo: z.enum(SEXOS).optional(),
+  direccion: textoLibre(160).optional(),
+  ciudad: textoLibre(80).optional(),
 });
 
 export const pacienteActualizarSchema = pacienteSchema.partial();
