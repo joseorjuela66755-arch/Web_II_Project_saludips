@@ -1,0 +1,117 @@
+# .github/workflows/ci.yml — CI/CD de SaludIPS (Entrega final: microservicios)
+# En cada push/PR a main:
+#   1) core: PostgreSQL 16 + Redis 7 efímeros → migraciones → seed ADMIN → vitest (incluye la integración con notificaciones-pdf)
+#   2) servicios: pruebas del gateway y del microservicio notificaciones-pdf (no necesitan base de datos)
+#   3) docker: construye las 3 imágenes y valida docker-compose.yml (solo si 1 y 2 pasan)
+# En Railway activa "Wait for CI" en cada servicio para que solo se despliegue un commit con CI en verde.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  core:
+    name: Core (vitest + PostgreSQL + Redis)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/test?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: secreto-de-test
+      INTERNAL_API_KEY: clave-interna-de-ci
+      NODE_ENV: test
+      # Cuenta ADMIN que crea el seed y que usan las pruebas (solo existe en esta base efímera de CI)
+      SEED_ADMIN_EMAIL: admin@ci.saludips.test
+      SEED_ADMIN_PASSWORD: AdminCi2026x
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            servicios/notificaciones-pdf/package-lock.json
+
+      - name: Instalar dependencias del Core
+        run: npm ci
+
+      - name: Instalar el microservicio de PDF (para la prueba de integración Core ↔ PDF)
+        run: npm ci --prefix servicios/notificaciones-pdf
+
+      - name: Generar cliente de Prisma
+        run: npx prisma generate
+
+      - name: Aplicar migraciones
+        run: npx prisma migrate deploy
+
+      - name: Crear la cuenta ADMIN (seed)
+        run: npm run seed
+
+      - name: Pruebas del Core (vitest run)
+        run: npm test
+
+  servicios:
+    name: Gateway y notificaciones-pdf (vitest)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        servicio: [gateway, notificaciones-pdf]
+    defaults:
+      run:
+        working-directory: servicios/${{ matrix.servicio }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: servicios/${{ matrix.servicio }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    name: Imágenes Docker y docker-compose
+    runs-on: ubuntu-latest
+    needs: [core, servicios]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar docker-compose.yml
+        run: docker compose config -q
+        env:
+          JWT_SECRET: ci
+          INTERNAL_API_KEY: ci
+      - name: Construir las 3 imágenes (core, gateway, notificaciones-pdf)
+        run: docker compose build
+        env:
+          JWT_SECRET: ci
+          INTERNAL_API_KEY: ci

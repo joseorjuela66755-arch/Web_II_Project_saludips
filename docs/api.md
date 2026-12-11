@@ -1,6 +1,6 @@
 # API SaludIPS — Semanas 5 a 7
 
-Base URL: `http://localhost:3000/api`
+Base URL: `http://localhost:4000/api` (API Gateway; el Core corre internamente en el 4001). Los PDF: `http://localhost:4000/pdf/...` (microservicio notificaciones-pdf).
 
 ## Pacientes
 
@@ -97,3 +97,46 @@ Todas las rutas de `/api/pacientes` y `/api/citas` exigen `Authorization: Bearer
 | GET | `/api/auth/perfil` | autenticado | 200 usuario; 401 |
 
 Matriz de permisos por rol: ver `README.md`. Evento Socket.IO `nueva-cita`: conexión con `auth: { token }`; se emite a ADMIN, ADMINISTRATIVO, el médico y el paciente de la cita.
+
+
+## Entrega final — cambios en el contrato
+
+| Método | Ruta | Acceso | Respuestas |
+|---|---|---|---|
+| GET | `/salud` | público | 200 `{ ok: true, entorno }` |
+| GET | `/api/medicos` | cualquier usuario autenticado | 200 `[{ id, nombre, especialidad }]`; 401 |
+| GET | `/api-docs` | público | Swagger UI (contrato en `src/docs/openapi.js`) |
+
+- **IDOR:** `GET /api/citas/:id` (y sus subrecursos), `GET /api/pacientes/:id` y `GET /api/citas/paciente/:id` responden **404** cuando el recurso es de otra persona, igual que si no existiera.
+- **Rate limit:** `POST /api/auth/login` y `POST /api/auth/register` → 10 intentos cada 15 min por IP (el 11 responde **429**). Límite global: 300 peticiones/min por IP.
+- **CORS:** un `Origin` fuera de `ORIGENES_PERMITIDOS` (y distinto del propio host) responde **403**.
+- **XSS:** los campos de texto libre con `<` o `>` responden **400**.
+- **Socket.IO:** además de `nueva-cita`, se emite `cita-actualizada` `{ id, estado, hora }` al cambiar el estado o al reasignar por `NO_ASISTIO` (mismas salas: personal, médico y paciente de la cita).
+
+
+## Entrega final — portal de usuarios, historia clínica, órdenes y recordatorios
+
+Contrato completo y probable en `/api-docs` (Swagger). Resumen:
+
+| Método | Ruta | Acceso | Respuestas |
+|---|---|---|---|
+| POST | `/api/auth/register` | público (rate limit) | 201 cuenta PACIENTE + ficha · 400 por campo · 409 correo/documento repetido |
+| POST | `/api/auth/login` | público (rate limit) | 200 `{ token, usuario }` con `{email,password}` o `{tipoDocumento,documento,password}` · 401 · 403 cuenta inactiva |
+| POST | `/api/auth/olvide-password` | público (rate limit) | 200 mensaje genérico (+ `enlaceDemo` solo en desarrollo sin SMTP) |
+| POST | `/api/auth/restablecer-password` | público (rate limit) | 200 · 400 enlace inválido/vencido/usado |
+| PUT | `/api/auth/perfil` · `/api/auth/password` | autenticado | 200 · 400 |
+| PATCH | `/api/citas/:id/cancelar` | ADMIN, ADMINISTRATIVO, PACIENTE dueño | 200 · 404 ajena · 409 no programada / sin anticipación |
+| POST | `/api/citas/:id/recordatorio` | personal o PACIENTE dueño | 201 `{ creadas, yaEnviado, notificaciones }` |
+| POST · GET | `/api/citas/:id/historia` | médico de la cita o ADMIN (GET: + paciente dueño) | 201 · 403 · 409 ya registrada |
+| POST | `/api/citas/:id/ordenes` | médico de la cita o ADMIN | 201 `{ numero: "OM-2026-000123", ... }` |
+| GET | `/api/pacientes/:id/historia` · `/ordenes` | ADMIN, MEDICO, PACIENTE dueño | 200 JSON · 404 ajena |
+| GET | `/pdf/pacientes/:id/historia` (microservicio) | ADMIN, MEDICO, PACIENTE dueño | `application/pdf` · 401 · 404 ajena |
+| GET | `/api/ordenes/:id` | ADMIN, MEDICO, PACIENTE dueño | 200 · 404 |
+| GET | `/pdf/ordenes/:id` (microservicio) | ADMIN, MEDICO, PACIENTE dueño | `application/pdf` · 401 · 404 ajena |
+| GET · PATCH | `/api/notificaciones` · `/:id/leida` · `/leidas` | autenticado (las suyas) | 200 |
+| GET · POST | `/api/notificaciones/bitacora` · `/recordatorios/ejecutar` | ADMIN, ADMINISTRATIVO | 200 |
+| GET · POST · PUT · DELETE | `/api/medicos` · `/api/medicos/:id` | GET: autenticado (activos) · resto: ADMIN | 201 · 204 · 409 con historial |
+| GET · POST · PUT · PATCH · DELETE | `/api/usuarios` · `/:id` · `/:id/estado` | ADMIN | 200 · 201 · 204 · 409 |
+| GET | `/api/tablero` | autenticado | indicadores según el rol |
+
+Eventos Socket.IO: `nueva-cita`, `cita-actualizada` y **`notificacion`** (salas `usuario:<id>` y `paciente:<id>`).

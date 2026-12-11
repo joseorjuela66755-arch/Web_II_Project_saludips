@@ -573,7 +573,7 @@
           ]
         },
         {
-          "name": "Ver ficha ajena (id 2) como PACIENTE → 403",
+          "name": "Ver ficha ajena (id 2) como PACIENTE → 404",
           "request": {
             "method": "GET",
             "header": [
@@ -604,7 +604,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 403',()=>pm.response.to.have.status(403));"
+                  "pm.test('status 404',()=>pm.response.to.have.status(404));"
                 ]
               }
             }

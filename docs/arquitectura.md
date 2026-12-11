@@ -1,6 +1,20 @@
-# Arquitectura — SaludIPS (Semana 2 → Hito 1)
+# Arquitectura — SaludIPS
 
-## Arquitectura por capas
+## Entrega final: microservicios
+
+| Servicio | Puerto | Rol |
+|---|---|---|
+| `servicios/gateway` | 4000 (único publicado) | `/pdf/*` → notificaciones-pdf · todo lo demás (`/api`, `/socket.io`, interfaz, `/api-docs`) → core |
+| core (`src/`) | 4001 | API REST por capas (abajo), Socket.IO, caché Redis de médicos |
+| `servicios/notificaciones-pdf` | 4002 | PDF (PDFKit) y correo (Nodemailer); pide los datos al core con el token del usuario |
+| db / cache | 5432 / 6379 | PostgreSQL 16 / Redis 7, solo en la red interna |
+
+Flujo de un PDF: navegador → gateway `/pdf/ordenes/7` → notificaciones-pdf → core `GET /api/ordenes/7` (mismo token; el core decide 200/401/404) → PDF.
+Flujo de un correo: core → `POST notificaciones-pdf:4002/interno/correo` con `X-Clave-Interna` → SMTP (o SIMULADO).
+
+## (Semana 2 → Hito 1)
+
+## Arquitectura por capas (dentro del core)
 
 ```
 Cliente HTTP
