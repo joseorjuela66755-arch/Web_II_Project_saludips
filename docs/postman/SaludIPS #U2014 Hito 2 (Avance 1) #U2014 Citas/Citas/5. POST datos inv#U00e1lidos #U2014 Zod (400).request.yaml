@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{base_url}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "pacienteId": "x",
+      "medicoId": 1,
+      "fecha": "10/11/2026",
+      "hora": "25:00",
+      "tipo": "OTRO"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código 400', () => pm.response.to.have.status(400));
+      pm.test('formato de error', () => { const b = pm.response.json(); pm.expect(b.error).to.eql('Datos inválidos'); pm.expect(b.detalles).to.be.an('array'); });
+    language: text/javascript
+order: 5000

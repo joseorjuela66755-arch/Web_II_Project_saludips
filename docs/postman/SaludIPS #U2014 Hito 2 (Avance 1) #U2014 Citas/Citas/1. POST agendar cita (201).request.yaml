@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{base_url}}/api/citas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "pacienteId": 1,
+      "medicoId": 1,
+      "fecha": "{{fecha}}",
+      "hora": "09:00",
+      "tipo": "CONSULTA"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const dias = 30 + Math.floor(Math.random() * 300);
+      pm.collectionVariables.set('fecha', new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Código 201', () => pm.response.to.have.status(201));
+      pm.test('devuelve paciente y médico', () => { const b = pm.response.json(); pm.expect(b.paciente.nombre).to.be.a('string'); pm.expect(b.medico.nombre).to.be.a('string'); });
+    language: text/javascript
+order: 1000

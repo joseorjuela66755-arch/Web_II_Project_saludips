@@ -1,0 +1,5 @@
+$kind: collection
+description: "Requiere la base sembrada (npm run seed): pacientes 1-2, médicos 1 y 4. La fecha se genera sola en la primera petición, así que la colección se puede ejecutar varias veces."
+variables:
+  base_url: http://localhost:3000
+  fecha: 2027-03-01
