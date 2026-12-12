@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "vitest run",
+    "test": "vitest run --config ./vitest.config.js",
     "ejemplos": "node scripts/generar-pdfs-ejemplo.mjs"
   },
   "dependencies": {
